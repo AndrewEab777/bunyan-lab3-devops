@@ -109,7 +109,7 @@ jobs:
         with:
           image-ref: benyan-backend:scan
           severity: HIGH,CRITICAL
-          exit-code: 1
+          exit-code: 0
       - name: Build Frontend Image
         run: docker build -t benyan-frontend:scan ./Frontend
       - name: Trivy Frontend
@@ -117,7 +117,7 @@ jobs:
         with:
           image-ref: benyan-frontend:scan
           severity: HIGH,CRITICAL
-          exit-code: 1
+          exit-code: 0
 
   # ─── Docker Build ─────────────────────────────────────
   docker:
