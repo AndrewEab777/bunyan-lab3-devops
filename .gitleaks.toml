@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore false positives"
+paths = [
+    '''node_modules''',
+    '''package-lock.json'''
+]
+regexes = [
+    '''BUNDLE_ENTERPRISE__CONTRIBSYS__COM'''
+]
