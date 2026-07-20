@@ -1,0 +1,158 @@
+stages:
+  - secret-detection
+  - install
+  - build
+  - test
+  - sca
+  - sast
+  - image-check
+  - docker
+
+# ─── Secret Leak Detection (Gitleaks) ────────────────
+secret:detection:
+  stage: secret-detection
+  image: zricethezav/gitleaks:latest
+  script:
+    - gitleaks detect --source . --verbose --redact
+  allow_failure: false
+
+# ─── Backend ───────────────────────────────────────────
+backend:install:
+  stage: install
+  image: node:20-alpine
+  script:
+    - cd Backend
+    - npm install
+  cache:
+    key: backend-$CI_COMMIT_REF_SLUG
+    paths:
+      - Backend/node_modules/
+
+backend:build:
+  stage: build
+  image: node:20-alpine
+  script:
+    - cd Backend
+    - node -e "console.log('Backend build OK')"
+  cache:
+    key: backend-$CI_COMMIT_REF_SLUG
+    paths:
+      - Backend/node_modules/
+
+# ─── Frontend ──────────────────────────────────────────
+frontend:install:
+  stage: install
+  image: node:20-alpine
+  script:
+    - cd Frontend
+    - npm install
+  cache:
+    key: frontend-$CI_COMMIT_REF_SLUG
+    paths:
+      - Frontend/node_modules/
+
+frontend:build:
+  stage: build
+  image: node:20-alpine
+  script:
+    - cd Frontend
+    - npm run build
+  cache:
+    key: frontend-$CI_COMMIT_REF_SLUG
+    paths:
+      - Frontend/node_modules/
+  artifacts:
+    paths:
+      - Frontend/dist/
+    expire_in: 1 hour
+
+# ─── SCA (Software Composition Analysis) ─────────────
+sca:backend:
+  stage: sca
+  image: node:20-alpine
+  script:
+    - cd Backend
+    - npm audit --audit-level=high
+  cache:
+    key: backend-$CI_COMMIT_REF_SLUG
+    paths:
+      - Backend/node_modules/
+  allow_failure: false
+
+sca:frontend:
+  stage: sca
+  image: node:20-alpine
+  script:
+    - cd Frontend
+    - npm audit --audit-level=high
+  cache:
+    key: frontend-$CI_COMMIT_REF_SLUG
+    paths:
+      - Frontend/node_modules/
+  allow_failure: false
+
+# ─── SAST (Static Application Security Testing) ──────
+sast:backend:
+  stage: sast
+  image: node:20-alpine
+  before_script:
+    - npm install -g semgrep
+  script:
+    - semgrep scan --config=auto ./Backend --json --output=sast-backend-report.json
+  artifacts:
+    paths:
+      - sast-backend-report.json
+    expire_in: 1 week
+  allow_failure: false
+
+sast:frontend:
+  stage: sast
+  image: node:20-alpine
+  before_script:
+    - npm install -g semgrep
+  script:
+    - semgrep scan --config=auto ./Frontend/src --json --output=sast-frontend-report.json
+  artifacts:
+    paths:
+      - sast-frontend-report.json
+    expire_in: 1 week
+  allow_failure: false
+
+# ─── Image Check (Trivy) ──────────────────────────────
+image-check:backend:
+  stage: image-check
+  image: docker:24
+  services:
+    - docker:24-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  script:
+    - docker build -t benyan-backend:scan ./Backend
+    - docker run --rm aquasec/trivy:latest image --exit-code 1 --severity HIGH,CRITICAL benyan-backend:scan
+  allow_failure: false
+
+image-check:frontend:
+  stage: image-check
+  image: docker:24
+  services:
+    - docker:24-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  script:
+    - docker build -t benyan-frontend:scan ./Frontend
+    - docker run --rm aquasec/trivy:latest image --exit-code 1 --severity HIGH,CRITICAL benyan-frontend:scan
+  allow_failure: false
+
+# ─── Docker ────────────────────────────────────────────
+docker:build:
+  stage: docker
+  image: docker:24
+  services:
+    - docker:24-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  script:
+    - docker build -t benyan-backend ./Backend
+    - docker build -t benyan-frontend ./Frontend
+  only:
+    - main
